@@ -37,7 +37,7 @@ app/
   core/clock.py            Clock 协议 + SystemClock / FrozenClock
   core/db.py               引擎与会话，schema 可切换（测试用）
   core/errors.py           统一错误信封 {detail: {code, message, ...}}
-  core/iam.py              S2-IAM 接缝：Protocol + InMemory + Http 占位
+  core/iam.py              S2-IAM 接缝：Protocol + InMemory + Http 桩（未联调）
   core/notify.py           通知接缝：InMemory / Http（stdlib urllib）
   models/                  sales_quotes, approvals, steps, routes, outbox
   schemas/approval.py      请求/响应模型
@@ -78,9 +78,9 @@ pip install -r requirements-dev.txt
 
 ```bash
 export PGUSER=sales PGPASSWORD=...      # 仅本机 shell，勿写进仓库
-export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=sales_approval
+export PGPORT=5432 PGDATABASE=sales_approval   # PGHOST 由部署环境给出
 docker compose up -d db
-export DATABASE_URL=postgresql+psycopg://127.0.0.1:5432/sales_approval
+export DATABASE_URL=postgresql+psycopg:///sales_approval   # 主机经 PGHOST 交给 libpq
 python -m alembic upgrade head
 ```
 
@@ -95,8 +95,8 @@ python -m alembic upgrade head
 
 ```bash
 export DATABASE_URL=...
-uvicorn app.asgi:app --host 127.0.0.1 --port 8124
-curl -s http://127.0.0.1:8124/healthz          # {"status":"ok","version":"1.0.0"}
+uvicorn app.asgi:app --host 0.0.0.0 --port 8124
+curl -s http://0.0.0.0:8124/healthz            # {"status":"ok","version":"1.0.0"}
 ```
 
 超时任务（cron / 任务计划程序，每 5 分钟）：
