@@ -1,0 +1,45 @@
+$ python Clawhunt\tools\_tmp\_2404_schema_probe.py
+
+server: PostgreSQL 16.16
+search_path: "$user", public
+tables: alembic_version, sales_approval_routes, sales_outbox, sales_quote_approval_steps, sales_quote_approvals, sales_quotes
+indexes:
+  alembic_version_pkc
+  ix_sales_approval_routes_org_id
+  ix_sales_approval_routes_tier
+  ix_sales_outbox_event_type
+  ix_sales_outbox_org_id
+  ix_sales_quote_approval_steps_approver
+  ix_sales_quote_approval_steps_deleted_at
+  ix_sales_quote_approval_steps_org_id
+  ix_sales_quote_approval_steps_pending
+  ix_sales_quote_approval_steps_site_id
+  ix_sales_quote_approvals_deleted_at
+  ix_sales_quote_approvals_org_id
+  ix_sales_quote_approvals_site_id
+  ix_sales_quote_approvals_status
+  ix_sales_quote_approvals_submitted_by
+  ix_sales_quotes_deleted_at
+  ix_sales_quotes_org_id
+  ix_sales_quotes_site_id
+  pk_sales_approval_routes
+  pk_sales_outbox
+  pk_sales_quote_approval_steps
+  pk_sales_quote_approvals
+  pk_sales_quotes
+  uq_sales_approval_routes_tier_step
+  uq_sales_quote_approval_steps_no
+  uq_sales_quote_approvals_pending
+  uq_sales_quote_approvals_quote_rev
+  uq_sales_quotes_org_id_code
+triggers: trg_sales_approval_steps_append_only
+routes:
+  ('regional_director', 1, 'sales_manager', 3000, False)
+  ('regional_director', 2, 'site_manager', 3000, False)
+  ('regional_director', 3, 'regional_director', 3000, False)
+  ('rep', 1, 'rep', 1000, True)
+  ('site_manager', 1, 'sales_manager', 2000, False)
+  ('site_manager', 2, 'site_manager', 2000, False)
+alembic_version: 0001
+
+EXIT: 0

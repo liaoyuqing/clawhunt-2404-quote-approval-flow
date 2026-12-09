@@ -1,0 +1,4 @@
+GET /healthz -> {"status":"ok","version":"1.0.0"}
+GET /openapi.json -> 7 paths
+paths: /api/sales/approvals, /api/sales/approvals/{approval_id}, /api/sales/approvals/{approval_id}/approve, /api/sales/approvals/{approval_id}/reject, /api/sales/approvals/{approval_id}/withdraw, /api/sales/quotes/{quote_id}/submit, /healthz
+GET /api/sales/approvals (no headers) -> 401 {"detail":{"code":"UNAUTHENTICATED","message":"missing header X-User-Id"}}

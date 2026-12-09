@@ -1,0 +1,15 @@
+$ python -m pytest tests/test_snapshot_guard.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 6 items
+
+tests/test_snapshot_guard.py::test_tampered_amount_returns_409_quote_changed PASSED [ 16%]
+tests/test_snapshot_guard.py::test_tampered_manual_discount_returns_409 PASSED [ 33%]
+tests/test_snapshot_guard.py::test_unrelated_update_does_not_break_the_approval PASSED [ 50%]
+tests/test_snapshot_guard.py::test_snapshot_excludes_volatile_columns PASSED [ 66%]
+tests/test_snapshot_guard.py::test_reject_also_guards_the_snapshot PASSED [ 83%]
+tests/test_snapshot_guard.py::test_second_step_still_checks_the_snapshot PASSED [100%]
+
+============================= 6 passed in 12.88s ==============================
+
+EXIT: 0

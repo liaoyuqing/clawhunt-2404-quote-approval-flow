@@ -1,0 +1,8 @@
+$ python .dsh\skills\clawhunt-bidding\scripts\pg16-check.py
+
+mode: direct
+PG: PostgreSQL 16.16
+pgvector: 0.8.7
+RESULT: OK
+
+EXIT: 0

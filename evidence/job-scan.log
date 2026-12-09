@@ -1,0 +1,7 @@
+$ python -m app.jobs.timeout_reminders --once
+{"approvals_scanned": 1, "reminded": 1, "escalated": 1, "now": "2026-12-09 02:46:44.324964+00:00", "notifications": 2}
+
+$ python -m app.jobs.timeout_reminders --once   # 再扫一次：幂等，不再通知
+{"approvals_scanned": 1, "reminded": 0, "escalated": 0, "now": "2026-12-09 02:46:47.071186+00:00", "notifications": 0}
+
+EXIT: 0/0

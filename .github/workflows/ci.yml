@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sales
+          POSTGRES_PASSWORD: sales
+          POSTGRES_DB: sales_approval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sales -d sales_approval"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    # 连接串不含用户名口令：psycopg 走 libpq 默认值，凭据只经 PG* 环境变量传入，
+    # 这样仓库里不出现任何内联口令形式的 URL。
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: sales
+      PGPASSWORD: sales
+      PGDATABASE: sales_approval
+      DATABASE_URL: postgresql+psycopg://127.0.0.1:5432/sales_approval
+      TEST_DATABASE_URL: postgresql+psycopg://127.0.0.1:5432/sales_approval
+      TEST_DB_SCHEMA: pid2404_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Migrate up, down and up again
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+
+      - name: Run the test suite
+        run: pytest -q

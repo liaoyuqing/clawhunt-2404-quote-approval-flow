@@ -1,0 +1,18 @@
+$ python -m pytest tests/test_timeout_escalation.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 9 items
+
+tests/test_timeout_escalation.py::test_nothing_happens_before_24_hours PASSED [ 11%]
+tests/test_timeout_escalation.py::test_24_hours_reminds_the_current_approver PASSED [ 22%]
+tests/test_timeout_escalation.py::test_48_hours_escalates_to_the_site_manager PASSED [ 33%]
+tests/test_timeout_escalation.py::test_first_scan_at_48_hours_sends_both PASSED [ 44%]
+tests/test_timeout_escalation.py::test_rescan_is_idempotent PASSED       [ 55%]
+tests/test_timeout_escalation.py::test_boundary_is_inclusive PASSED      [ 66%]
+tests/test_timeout_escalation.py::test_handoff_restarts_the_timer_for_step_two PASSED [ 77%]
+tests/test_timeout_escalation.py::test_closed_approvals_are_skipped PASSED [ 88%]
+tests/test_timeout_escalation.py::test_scan_reports_its_clock PASSED     [100%]
+
+============================= 9 passed in 15.97s ==============================
+
+EXIT: 0

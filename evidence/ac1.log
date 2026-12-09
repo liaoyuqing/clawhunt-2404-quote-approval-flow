@@ -1,0 +1,15 @@
+$ python -m pytest tests/test_approval_rbac.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 6 items
+
+tests/test_approval_rbac.py::test_non_current_approver_gets_403 PASSED   [ 16%]
+tests/test_approval_rbac.py::test_unrelated_user_gets_403 PASSED         [ 33%]
+tests/test_approval_rbac.py::test_current_approver_cannot_skip_ahead PASSED [ 50%]
+tests/test_approval_rbac.py::test_closed_approval_returns_409 PASSED     [ 66%]
+tests/test_approval_rbac.py::test_approval_from_another_org_returns_404 PASSED [ 83%]
+tests/test_approval_rbac.py::test_approve_records_comment_client_ip_and_actor PASSED [100%]
+
+============================= 6 passed in 12.55s ==============================
+
+EXIT: 0

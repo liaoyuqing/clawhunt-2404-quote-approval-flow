@@ -1,0 +1,17 @@
+$ python -m pytest tests/test_reject_reason.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 8 items
+
+tests/test_reject_reason.py::test_short_reason_returns_422 PASSED        [ 12%]
+tests/test_reject_reason.py::test_missing_reason_returns_422 PASSED      [ 25%]
+tests/test_reject_reason.py::test_whitespace_padding_does_not_count PASSED [ 37%]
+tests/test_reject_reason.py::test_ten_characters_is_accepted_and_trims PASSED [ 50%]
+tests/test_reject_reason.py::test_reject_closes_steps_and_the_quote PASSED [ 62%]
+tests/test_reject_reason.py::test_second_step_reject_leaves_first_approval_in_place PASSED [ 75%]
+tests/test_reject_reason.py::test_non_current_approver_cannot_reject PASSED [ 87%]
+tests/test_reject_reason.py::test_reject_requires_authentication PASSED  [100%]
+
+============================= 8 passed in 17.42s ==============================
+
+EXIT: 0

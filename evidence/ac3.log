@@ -1,0 +1,13 @@
+$ python -m pytest tests/test_two_level.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 4 items
+
+tests/test_two_level.py::test_site_manager_requires_both_levels PASSED   [ 25%]
+tests/test_two_level.py::test_final_approval_emits_exactly_one_event PASSED [ 50%]
+tests/test_two_level.py::test_valid_until_uses_the_frozen_clock PASSED   [ 75%]
+tests/test_two_level.py::test_three_level_chain_passes_in_order PASSED   [100%]
+
+============================= 4 passed in 12.13s ==============================
+
+EXIT: 0
