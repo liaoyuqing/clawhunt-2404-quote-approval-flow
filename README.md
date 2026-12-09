@@ -11,7 +11,7 @@ FastAPI + SQLAlchemy 2 + Alembic，跑在 PostgreSQL 16 上；策略可热改（
 | 数据库 | PostgreSQL 16（实测 16.16，pgvector 0.8.7 可用） |
 | 迁移 | Alembic，revision `0001` |
 | 依赖 | FastAPI / SQLAlchemy 2 / Alembic / psycopg 3 / Pydantic 2（无境外第三方 SDK） |
-| 测试 | 66 passed（真实 PG16，见 `evidence/`） |
+| 测试 | 78 passed（真实 PG16；其中 12 条为不依赖数据库的离线判定用例） |
 
 ## 1. 接口一览
 
@@ -44,11 +44,12 @@ app/
   services/snapshot.py     calc_snapshot + SHA-256
   services/routing.py      按 tier + 折扣解析路由，超出权限 422
   services/approvals.py    submit / approve / reject / withdraw / tabs
-  services/reminders.py    24h 提醒、48h 升级，幂等扫描
+  services/timeout_policy.py 24h/48h 判定纯函数（不碰 DB/时钟/网络）
+  services/reminders.py    取数 + 发送 + 写 marker，幂等扫描
   services/outbox.py       quote.approved 事件（与审批同事务）
   jobs/timeout_reminders.py 定时任务入口（--once / --interval）
 alembic/versions/0001_sales_quote_approvals.py
-tests/                     66 个测试，按 AC 分文件
+tests/                     78 个测试（66 条 PG16 + 12 条纯离线），按 AC 分文件
 evidence/                  实测日志（pytest、迁移、PG 版本）
 docs/checks/               OpenAPI 导出日志、库结构实测
 ```
@@ -71,7 +72,7 @@ pip install -r requirements-dev.txt
 | `ESCALATE_AFTER_HOURS` | 否 | `48` | 升级通知阈值 |
 | `NOTIFY_BASE_URL` | 否 | 空 | 空则用内存通知器；非空 POST `{base}/notifications` |
 | `APP_SCHEMA` | 否 | 空 | 迁移目标 schema（多项目共库时必填） |
-| `TEST_DATABASE_URL` | 测试用 | — | 没有它 `pytest` 直接退出码 2 |
+| `TEST_DATABASE_URL` | 测试用 | — | 没有它 DB 用例在 `engine` fixture 明确失败；离线用例无需它 |
 | `TEST_DB_SCHEMA` | 测试用 | `pid2404_test` | 每次会话 DROP/CREATE 后迁移 |
 
 ## 5. 数据库与迁移
@@ -110,8 +111,18 @@ python -m app.jobs.timeout_reminders --interval 300
 
 ```bash
 export TEST_DATABASE_URL=postgresql+psycopg://...   # 指向 PG16 库
-pytest -q                                           # 66 passed in 103.87s
+pytest -q                                           # 78 passed in 97.80s
 ```
+
+AC5 的判定规则（24h 提醒 / 48h 升级）单独抽成纯函数，不接数据库即可复现：
+
+```bash
+pytest tests/test_timeout_policy_offline.py -q      # 12 passed in 0.14s（无需 TEST_DATABASE_URL）
+```
+
+`app/services/timeout_policy.py::due_decisions` 的入参是 `now` + 当前步骤快照（pending_since /
+reminded_at / escalated_at），出参是要发的通知列表；job 只负责取数与写回 marker。
+`pytest.ini` 用 `testpaths = tests` 限定收集范围。
 
 测试不使用 SQLite：迁移、部分唯一索引、PL/pgSQL append-only 触发器本身就是被测对象。
 每个会话在 `TEST_DB_SCHEMA` 指定的 schema 内 DROP/CREATE + `alembic upgrade head`，不碰其他数据。
@@ -122,8 +133,9 @@ pytest -q                                           # 66 passed in 103.87s
 | AC2 提交后改单 409 | `tests/test_snapshot_guard.py` | `pytest tests/test_snapshot_guard.py -q` | 6 passed in 12.88s | `evidence/ac2.log` |
 | AC3 两级审批 | `tests/test_two_level.py` | `pytest tests/test_two_level.py -q` | 4 passed in 12.13s | `evidence/ac3.log` |
 | AC4 驳回理由 < 10 字 422 | `tests/test_reject_reason.py` | `pytest tests/test_reject_reason.py -q` | 8 passed in 17.42s | `evidence/ac4.log` |
-| AC5 48h 升级会所负责人 | `tests/test_timeout_escalation.py` | `pytest tests/test_timeout_escalation.py -q` | 9 passed in 15.97s | `evidence/ac5.log` |
-| 全量 | `tests/` | `pytest -q` | 66 passed in 103.87s | `evidence/pytest-full.log`（含逐条清单：`pytest-full-verbose.log`） |
+| AC5 48h 升级会所负责人（PG16 集成） | `tests/test_timeout_escalation.py` | `pytest tests/test_timeout_escalation.py -q` | 9 passed in 16.39s | `evidence/ac5.log` |
+| AC5 判定逻辑（纯离线） | `tests/test_timeout_policy_offline.py` | `pytest tests/test_timeout_policy_offline.py -q` | 12 passed in 0.14s | `evidence/offline-timeout.log` |
+| 全量 | `tests/` | `pytest -q` | 78 passed in 97.80s | `evidence/pytest-full.log`（含逐条清单：`pytest-full-verbose.log`） |
 
 AC5 的边界断言（`test_boundary_is_inclusive`）：47h59m 只有 24h 提醒、没有升级；
 48h 整点产生 1 条升级通知，`target_role == "site_manager"`；再扫一次计数不变。
@@ -184,6 +196,11 @@ PL/pgSQL 触发器 `trg_sales_approval_steps_append_only`（`BEFORE UPDATE OR DE
 
 `Clock` 协议让测试用 `FrozenClock` 精确卡在 47h59m / 48h00m，不 sleep。
 
+判定规则本身在 `app/services/timeout_policy.py::due_decisions`：入参 `now` + 步骤快照
+（`pending_since` / `reminded_at` / `escalated_at`），出参通知列表，纯函数、不碰 DB/时钟/网络，
+`tests/test_timeout_policy_offline.py` 12 条用例离线复现全部边界（含跨天、逐步骤独立计时、
+重复扫描不重复通知）。`scan_reminders` 只做取数、调用该函数、发送并回写 marker。
+
 ## 13. 对外对接点
 
 1. **S2-IAM**：`app/core/iam.py` 的 `IamDirectory.resolve(org_id, site_id, role) -> user_id`。
@@ -200,9 +217,10 @@ PL/pgSQL 触发器 `trg_sales_approval_steps_append_only`（`BEFORE UPDATE OR DE
 
 | 文件 | 内容 |
 | --- | --- |
-| `evidence/pytest-full.log` | 全量 66 passed，EXIT 0 |
+| `evidence/pytest-full.log` | 全量 78 passed，EXIT 0 |
 | `evidence/pytest-full-verbose.log` | 同上，`-v` 逐条测试名 |
-| `evidence/ac1.log` … `evidence/ac5.log` | 逐条 AC 的独立测试输出 |
+| `evidence/ac1.log` … `evidence/ac5.log` | 逐条 AC 的独立测试输出（PG16） |
+| `evidence/offline-timeout.log` | AC5 判定纯离线：12 passed，EXIT 0，未设 TEST_DATABASE_URL |
 | `evidence/migrate-up-1.log` / `migrate-down.log` / `migrate-up-2.log` | 升级、回滚、再升级 |
 | `evidence/pg16-version.log` | PostgreSQL 16.16 + pgvector 0.8.7 |
 | `evidence/uvicorn-smoke.log` | 真实 uvicorn 进程：/healthz、/openapi.json、无身份头 401 |

@@ -13,6 +13,6 @@ tests/test_timeout_escalation.py::test_handoff_restarts_the_timer_for_step_two P
 tests/test_timeout_escalation.py::test_closed_approvals_are_skipped PASSED [ 88%]
 tests/test_timeout_escalation.py::test_scan_reports_its_clock PASSED     [100%]
 
-============================= 9 passed in 15.97s ==============================
+============================= 9 passed in 16.39s ==============================
 
 EXIT: 0

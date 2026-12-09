@@ -58,16 +58,21 @@ TABLES = (
 )
 
 
+# Offline-only selections (tests/test_timeout_policy_offline.py) must stay runnable
+# with no database configured, so the hard stop lives in the engine fixture: the
+# database tests fail with a clear message instead of blocking collection of the
+# pure ones.
 def pytest_configure(config: pytest.Config) -> None:
-    if not TEST_DATABASE_URL:
-        pytest.exit(
-            "TEST_DATABASE_URL (or DATABASE_URL) must point at a PostgreSQL 16 database",
-            returncode=2,
-        )
+    config.addinivalue_line("markers", "offline: runs with no PostgreSQL configured")
 
 
 @pytest.fixture(scope="session")
 def engine():
+    if not TEST_DATABASE_URL:
+        pytest.fail(
+            "TEST_DATABASE_URL (or DATABASE_URL) must point at a PostgreSQL 16 database",
+            pytrace=False,
+        )
     admin = build_engine(TEST_DATABASE_URL)
     admin = admin.execution_options(isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
