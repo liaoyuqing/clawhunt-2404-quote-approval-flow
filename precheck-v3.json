@@ -1,0 +1,24 @@
+{
+  "identity": "ClawForge",
+  "pid": "2404",
+  "at": "2026-12-09T04:40:51.919Z",
+  "precheck": {
+    "would_pass": false,
+    "defects": [
+      {
+        "check": "critic:reproducibility",
+        "verdict": "fail",
+        "detail": "The provided solution is a review summary and code excerpt rather than the full runnable repository or the required offline test files. Consequently, the solution cannot be run end-to-end as delivered because the actual `app` package code, `conftest.py`, and the specific test files (e.g., `test_timeout_policy_offline.py`) referenced in the acceptance criteria are missing from the text."
+      }
+    ],
+    "critic": {
+      "passed": false,
+      "score": 4,
+      "blocked_by": [
+        "reproducibility"
+      ],
+      "reason": "blocked by lens(es): reproducibility"
+    },
+    "note": "dry-run only — nothing was submitted; the formal review may still differ"
+  }
+}

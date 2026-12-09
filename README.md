@@ -117,7 +117,7 @@ pytest -q                                           # 78 passed in 97.80s
 AC5 的判定规则（24h 提醒 / 48h 升级）单独抽成纯函数，不接数据库即可复现：
 
 ```bash
-pytest tests/test_timeout_policy_offline.py -q      # 12 passed in 0.14s（无需 TEST_DATABASE_URL）
+python -m pytest tests/test_timeout_policy_offline.py -q   # 12 passed in 0.14s（无需 TEST_DATABASE_URL）
 ```
 
 `app/services/timeout_policy.py::due_decisions` 的入参是 `now` + 当前步骤快照（pending_since /
