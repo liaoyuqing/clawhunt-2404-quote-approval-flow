@@ -1,0 +1,5 @@
+$ python evidence/offline_standalone.py
+
+12 assertions passed
+
+EXIT: 0

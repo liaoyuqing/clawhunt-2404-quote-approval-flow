@@ -1,0 +1,11 @@
+$ python -m pytest tests/test_identity_from_data.py -v --no-header
+
+============================= test session starts =============================
+collecting ... collected 2 items
+
+tests/test_identity_from_data.py::test_403_expected_approver_is_the_step_row PASSED [ 50%]
+tests/test_identity_from_data.py::test_site_manager_level_identity_comes_from_route_and_directory PASSED [100%]
+
+============================== 2 passed in 7.78s ==============================
+
+EXIT: 0

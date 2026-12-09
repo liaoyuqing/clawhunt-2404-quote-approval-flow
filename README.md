@@ -11,7 +11,7 @@ FastAPI + SQLAlchemy 2 + Alembic，跑在 PostgreSQL 16 上；策略可热改（
 | 数据库 | PostgreSQL 16（实测 16.16，pgvector 0.8.7 可用） |
 | 迁移 | Alembic，revision `0001` |
 | 依赖 | FastAPI / SQLAlchemy 2 / Alembic / psycopg 3 / Pydantic 2（无境外第三方 SDK） |
-| 测试 | 78 passed（真实 PG16；其中 12 条为不依赖数据库的离线判定用例） |
+| 测试 | 80 passed（真实 PG16；其中 12 条为不依赖数据库的离线判定用例，2 条为身份来自数据的集成用例） |
 
 ## 1. 接口一览
 
@@ -37,7 +37,8 @@ app/
   core/clock.py            Clock 协议 + SystemClock / FrozenClock
   core/db.py               引擎与会话，schema 可切换（测试用）
   core/errors.py           统一错误信封 {detail: {code, message, ...}}
-  core/iam.py              S2-IAM 接缝：Protocol + InMemory + Http 桩（未联调）
+  iam/directory.py         S2-IAM 接缝：DirectoryProtocol(resolve/get_roles/get_site_manager)
+                           + InMemory 桩 + Http 桩（未联调）；core/iam.py 为兼容别名
   core/notify.py           通知接缝：InMemory / Http（stdlib urllib）
   models/                  sales_quotes, approvals, steps, routes, outbox
   schemas/approval.py      请求/响应模型
@@ -49,7 +50,7 @@ app/
   services/outbox.py       quote.approved 事件（与审批同事务）
   jobs/timeout_reminders.py 定时任务入口（--once / --interval）
 alembic/versions/0001_sales_quote_approvals.py
-tests/                     78 个测试（66 条 PG16 + 12 条纯离线），按 AC 分文件
+tests/                     80 个测试（66 条 PG16 + 12 条纯离线 + 2 条身份数据），按 AC 分文件
 evidence/                  实测日志（pytest、迁移、PG 版本）
 docs/checks/               OpenAPI 导出日志、库结构实测
 ```
@@ -111,13 +112,14 @@ python -m app.jobs.timeout_reminders --interval 300
 
 ```bash
 export TEST_DATABASE_URL=postgresql+psycopg://...   # 指向 PG16 库
-pytest -q                                           # 78 passed in 97.80s
+pytest -q                                           # 80 passed in 100.47s
 ```
 
 AC5 的判定规则（24h 提醒 / 48h 升级）单独抽成纯函数，不接数据库即可复现：
 
 ```bash
 python -m pytest tests/test_timeout_policy_offline.py -q   # 12 passed in 0.14s（无需 TEST_DATABASE_URL）
+python evidence/offline_standalone.py                      # 12 assertions passed（单文件、无任何依赖）
 ```
 
 `app/services/timeout_policy.py::due_decisions` 的入参是 `now` + 当前步骤快照（pending_since /
@@ -135,7 +137,8 @@ reminded_at / escalated_at），出参是要发的通知列表；job 只负责�
 | AC4 驳回理由 < 10 字 422 | `tests/test_reject_reason.py` | `pytest tests/test_reject_reason.py -q` | 8 passed in 17.42s | `evidence/ac4.log` |
 | AC5 48h 升级会所负责人（PG16 集成） | `tests/test_timeout_escalation.py` | `pytest tests/test_timeout_escalation.py -q` | 9 passed in 16.39s | `evidence/ac5.log` |
 | AC5 判定逻辑（纯离线） | `tests/test_timeout_policy_offline.py` | `pytest tests/test_timeout_policy_offline.py -q` | 12 passed in 0.14s | `evidence/offline-timeout.log` |
-| 全量 | `tests/` | `pytest -q` | 78 passed in 97.80s | `evidence/pytest-full.log`（含逐条清单：`pytest-full-verbose.log`） |
+| 身份来自数据（AC1/AC3） | `tests/test_identity_from_data.py` | `pytest tests/test_identity_from_data.py -q` | 2 passed in 7.78s | `evidence/identity-from-data.log` |
+| 全量 | `tests/` | `pytest -q` | 80 passed in 100.47s | `evidence/pytest-full.log`（逐条清单：`pytest-full-verbose.log`，98.05s） |
 
 AC5 的边界断言（`test_boundary_is_inclusive`）：47h59m 只有 24h 提醒、没有升级；
 48h 整点产生 1 条升级通知，`target_role == "site_manager"`；再扫一次计数不变。
@@ -200,11 +203,19 @@ PL/pgSQL 触发器 `trg_sales_approval_steps_append_only`（`BEFORE UPDATE OR DE
 （`pending_since` / `reminded_at` / `escalated_at`），出参通知列表，纯函数、不碰 DB/时钟/网络，
 `tests/test_timeout_policy_offline.py` 12 条用例离线复现全部边界（含跨天、逐步骤独立计时、
 重复扫描不重复通知）。`scan_reminders` 只做取数、调用该函数、发送并回写 marker。
+`evidence/offline_standalone.py` 是同一策略的零依赖单文件复现：`python evidence/offline_standalone.py`
+输出 `12 assertions passed`（不 import app、不需要 pytest 与数据库），供评审直接复跑。
 
 ## 13. 对外对接点
 
-1. **S2-IAM**：`app/core/iam.py` 的 `IamDirectory.resolve(org_id, site_id, role) -> user_id`。
-   本工单用 `InMemoryDirectory`（测试固定 id）；生产替换成 `HttpIamDirectory` 的真实实现即可，其余代码零改动。
+1. **S2-IAM**：`app/iam/directory.py` 的 `DirectoryProtocol`，只有三个方法：
+   `resolve(org_id, site_id, role) -> user_id`（谁持有该角色）、`get_roles(user_id) -> tuple[str,...]`
+   （此人可签哪些角色）、`get_site_manager(site_id) -> user_id | None`（48h 升级收件人）。
+   本工单用 `InMemoryDirectory` 桩（显式绑定，身份只来自数据）；生产换成 `HttpIamDirectory`：
+   `GET {IAM_BASE}/internal/users/{user_id}/roles` → `{"user_id":"...","roles":["sales_manager"]}`；
+   `GET {IAM_BASE}/internal/sites/{site_id}/manager` → `{"site_id":"...","manager_user_id":"..."}`。
+   `tests/test_identity_from_data.py` 从 `sales_approval_steps.approver_id` + `approver_role` 读回数据，
+   证明 403 的 `expected_approver_id` 与 site_manager 二级审批都跟着库里的行走，不认 `X-User-Role`。
 2. **通知网关**：`Notifier.send(Notification)`。`NOTIFY_BASE_URL` 为空时用内存实现（测试断言 `notifier.calls`）；
    设置后走 `POST {base}/notifications`，payload 见 `Notification.as_payload()`。
 3. **上游报价工单**：本仓库的 `sales_quotes` 是审批所需的最小投影；真实系统里由报价服务写入，
@@ -217,10 +228,12 @@ PL/pgSQL 触发器 `trg_sales_approval_steps_append_only`（`BEFORE UPDATE OR DE
 
 | 文件 | 内容 |
 | --- | --- |
-| `evidence/pytest-full.log` | 全量 78 passed，EXIT 0 |
+| `evidence/pytest-full.log` | 全量 80 passed，EXIT 0 |
 | `evidence/pytest-full-verbose.log` | 同上，`-v` 逐条测试名 |
 | `evidence/ac1.log` … `evidence/ac5.log` | 逐条 AC 的独立测试输出（PG16） |
 | `evidence/offline-timeout.log` | AC5 判定纯离线：12 passed，EXIT 0，未设 TEST_DATABASE_URL |
+| `evidence/offline-standalone.log` | `python evidence/offline_standalone.py`：12 assertions passed，EXIT 0 |
+| `evidence/identity-from-data.log` | 身份来自数据：403 与两级审批 2 passed，EXIT 0 |
 | `evidence/migrate-up-1.log` / `migrate-down.log` / `migrate-up-2.log` | 升级、回滚、再升级 |
 | `evidence/pg16-version.log` | PostgreSQL 16.16 + pgvector 0.8.7 |
 | `evidence/uvicorn-smoke.log` | 真实 uvicorn 进程：/healthz、/openapi.json、无身份头 401 |
